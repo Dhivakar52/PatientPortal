@@ -119,7 +119,7 @@ export function useAppointmentBooking(currentPatient: Patient | null) {
   const [bookDoctor, setBookDoctor] = useState('')
   const [bookUnit, setBookUnit] = useState('')
   const [selectedSlot, setSelectedSlot] = useState('')
-  const [selectedDepartmentId, setSelectedDepartmentId] = useState('18')
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState('')
   const [selectedDoctorId, setSelectedDoctorId] = useState('')
   const [selectedTimeSlotId, setSelectedTimeSlotId] = useState('')
   const [bookErrors, setBookErrors] = useState<Record<string, string>>({})
@@ -189,7 +189,7 @@ export function useAppointmentBooking(currentPatient: Patient | null) {
   }) => {
     if (isConfirming) return
 
-    const deptID = bookingData?.deptID || selectedDepartmentId || '18'
+    const deptID = bookingData?.deptID || selectedDepartmentId || ''
     const doctorID = bookingData?.doctorID || selectedDoctorId || '0'
     const timeSlotID = bookingData?.timeSlotID || selectedTimeSlotId
     const deptName = bookingData?.deptName || 'Gynecology'
@@ -246,7 +246,7 @@ export function useAppointmentBooking(currentPatient: Patient | null) {
     const payload: SaveAppointmentRequest = {
       patientID: numericPatientId,
       appointmentDate: bookDate,
-      deptID: Number(deptID) || 18,
+      deptID: Number(deptID) ,
       doctorID: Number(doctorID) || 0,
       timeSlotID: Number(timeSlotID) || 1,
       unitID: 0,

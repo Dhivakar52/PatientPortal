@@ -479,7 +479,7 @@ export const EditPatientModal: React.FC<EditPatientModalProps> = ({
                 onChange={handleAgeChange}
                 placeholder="-"
                 type="text"
-                disabled={isSubmitting}
+                disabled={true}
               />
               {errors.age && <p className="text-xs text-rose-600 mt-1">{errors.age}</p>}
             </div>

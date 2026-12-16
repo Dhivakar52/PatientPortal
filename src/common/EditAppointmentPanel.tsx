@@ -132,8 +132,7 @@ export const EditAppointmentPanel: React.FC<EditAppointmentPanelProps> = ({
     return Number(
       appointment?.DeptID ??
       (appointment as any)?.deptID ??
-      (appointment as any)?.DepartmentID ??
-      18
+      (appointment as any)?.DepartmentID 
     )
   }, [appointment])
 
@@ -366,19 +365,50 @@ export const EditAppointmentPanel: React.FC<EditAppointmentPanelProps> = ({
   }, [appointment, appointmentsList, currentReschedulingApptId, currentReschedulingApptNo])
 
   // API Data: Time Slot Hours
-  const { data: timeSlotHoursList = [], isLoading: isLoadingHours } = useTimeSlotHoursQuery()
+  const { data: timeSlotHoursList = [], isLoading: isLoadingHours } = useTimeSlotHoursQuery(selectedDateStr, {
+  enabled: isOpen && !!selectedDateStr,})
 
   // Options for Time Slot Hours Dropdown
   const hourRangeOptions = useMemo(() => {
-    return timeSlotHoursList.map((item) => {
-      const id = String(item.TimeSlotHoursID || item.timeSlotHoursID || item.id || '')
-      const label = String(item.TimeSlotHours || item.timeSlotHours || item.SlotHours || item.slotHours || item.name || id)
-      return {
-        value: id,
-        label,
-      }
-    })
-  }, [timeSlotHoursList])
+       return timeSlotHoursList.map((item) => {
+         const id = String(
+           item.TimeSlotHoursID ||
+           item.timeSlotHoursID ||
+           item.id ||
+           ''
+         );
+ 
+         const label = String(
+           item.TimeSlotHours ||
+           item.timeSlotHours ||
+           item.SlotHours ||
+           item.slotHours ||
+           item.name ||
+           id
+         );
+ 
+         const availableCount = Number(item.AvailableCount ?? 0);
+         const isFull = availableCount <= 0;
+ 
+         return {
+           value: id,
+           label: isFull
+             ? `${label} · Full`
+             : `${label} · ${availableCount} left`,
+           disabled: isFull,
+         };
+       });
+     }, [timeSlotHoursList]);
+  // const hourRangeOptions = useMemo(() => {
+  //   return timeSlotHoursList.map((item) => {
+  //     const id = String(item.TimeSlotHoursID || item.timeSlotHoursID || item.id || '')
+  //     const label = String(item.TimeSlotHours || item.timeSlotHours || item.SlotHours || item.slotHours || item.name || id)
+  //     return {
+  //       value: id,
+  //       label,
+  //     }
+  //   })
+  // }, [timeSlotHoursList])
 
   // Find the selected hour item label
   const selectedHourItem = useMemo(() => {
@@ -386,7 +416,12 @@ export const EditAppointmentPanel: React.FC<EditAppointmentPanelProps> = ({
       (h) => String(h.TimeSlotHoursID || h.timeSlotHoursID || h.id) === String(selectedTimeSlotHoursId)
     )
   }, [timeSlotHoursList, selectedTimeSlotHoursId])
+  const isSelectedHourFull =
+  !!selectedHourItem &&
+  Number(selectedHourItem.AvailableCount ?? 0) <= 0
 
+const fullHourMessage =
+  'This hour is fully booked. Please choose another hour or date.'
   const selectedHourRangeLabel = selectedHourItem
     ? String(selectedHourItem.TimeSlotHours || selectedHourItem.timeSlotHours || selectedHourItem.SlotHours || selectedHourItem.slotHours || selectedHourItem.name || '')
     : ''
@@ -430,6 +465,34 @@ export const EditAppointmentPanel: React.FC<EditAppointmentPanelProps> = ({
 
     return ''
   }, [appointment, timeSlotHoursList])
+  useEffect(() => {
+    if (!isOpen || isLoadingHours || hourRangeOptions.length === 0) {
+      return;
+    }
+
+    const isOriginalDate = normalizeToDDMMYYYY(selectedDateStr) === normalizeToDDMMYYYY(originalDateDDMMYYYY);
+
+    if (isOriginalDate && matchingHourRangeId) {
+      setSelectedTimeSlotHoursId(matchingHourRangeId);
+      return;
+    }
+
+    const firstAvailableHour = hourRangeOptions.find(
+      (option) => !option.disabled
+    );
+
+    setSelectedTimeSlotHoursId(
+      firstAvailableHour ? String(firstAvailableHour.value) : ''
+    );
+
+  }, [
+    isOpen,
+    isLoadingHours,
+    hourRangeOptions,
+    matchingHourRangeId,
+    selectedDateStr,
+    originalDateDDMMYYYY
+  ]);
 
   // Initialize and pre-fill date on open; reset slot selection so user picks a new slot
   useEffect(() => {
@@ -455,57 +518,82 @@ export const EditAppointmentPanel: React.FC<EditAppointmentPanelProps> = ({
     }
   }, [isOpen, appointment])
 
-  // Auto-select hour range matching appointment, or first option if none selected
-  useEffect(() => {
-    if (isOpen && hourRangeOptions.length > 0) {
-      if (matchingHourRangeId) {
-        setSelectedTimeSlotHoursId(matchingHourRangeId)
-      } else if (!selectedTimeSlotHoursId) {
-        setSelectedTimeSlotHoursId(String(hourRangeOptions[0].value))
-      }
-    }
-  }, [isOpen, hourRangeOptions, matchingHourRangeId])
+const handleDateChange = (date: Date | undefined) => {
+  // Clear all previous time selections when date changes
+  setSelectedTimeSlotHoursId('');
+  setSelectedTimeSlotId('');
+  setSelectedSlotText('');
+  setErrorMsg('');
 
-  const handleDateChange = (date: Date | undefined) => {
-    setSelectedTimeSlotId('')
-    setSelectedSlotText('')
-    if (date) {
-      const dateDDMMYYYY = normalizeToDDMMYYYY(date)
-      if (conflictingDatesSet.has(dateDDMMYYYY)) {
-        const conflictingAppt = conflictingAppointmentDatesMap.get(dateDDMMYYYY)
-        const apptRef = conflictingAppt?.apptNo || conflictingAppt?.AppointmentNo
-          ? ` (${conflictingAppt.apptNo || conflictingAppt.AppointmentNo})`
-          : ''
-        setErrorMsg(`You already have an appointment scheduled on ${dateDDMMYYYY}${apptRef}. A patient can have only one appointment per day. Please select another date.`)
-        setSelectedDate(undefined)
-        setSelectedDateStr('')
-        return
-      }
+  if (date) {
+    const dateDDMMYYYY = normalizeToDDMMYYYY(date);
 
-      if (!isAppointmentDayAvailable(date)) {
-        setErrorMsg('Appointments are not available on this day')
-        return
-      }
-      const year = date.getFullYear()
-      const month = String(date.getMonth() + 1).padStart(2, '0')
-      const day = String(date.getDate()).padStart(2, '0')
-      setSelectedDate(date)
-      setSelectedDateStr(`${year}-${month}-${day}`)
-      setErrorMsg('')
-    } else {
-      setSelectedDate(undefined)
-      setSelectedDateStr('')
-      setErrorMsg('Please select an appointment date')
+    if (conflictingDatesSet.has(dateDDMMYYYY)) {
+      const conflictingAppt = conflictingAppointmentDatesMap.get(dateDDMMYYYY);
+      const apptRef = conflictingAppt?.apptNo || conflictingAppt?.AppointmentNo
+        ? ` (${conflictingAppt.apptNo || conflictingAppt.AppointmentNo})`
+        : '';
+
+      setErrorMsg(
+        `You already have an appointment scheduled on ${dateDDMMYYYY}${apptRef}. A patient can have only one appointment per day. Please select another date.`
+      );
+      setSelectedDate(undefined);
+      setSelectedDateStr('');
+      return;
     }
+
+    if (!isAppointmentDayAvailable(date)) {
+      setErrorMsg('Appointments are not available on this day');
+      return;
+    }
+
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+
+    setSelectedDate(date);
+    setSelectedDateStr(`${year}-${month}-${day}`);
+  } else {
+    setSelectedDate(undefined);
+    setSelectedDateStr('');
+    setErrorMsg('Please select an appointment date');
   }
+};
 
+
+  // const handleHourRangeChange = (hoursId: string) => {
+  //   setSelectedTimeSlotHoursId(hoursId)
+  //   setSelectedTimeSlotId('')
+  //   setSelectedSlotText('')
+  //   setErrorMsg('')
+  // }
   const handleHourRangeChange = (hoursId: string) => {
+  const selectedHour = timeSlotHoursList.find(
+    (item) =>
+      String(
+        item.TimeSlotHoursID ||
+        item.timeSlotHoursID ||
+        item.id
+      ) === String(hoursId)
+  )
+
+  if (!selectedHour) return
+
+  const isFull = Number(selectedHour.AvailableCount ?? 0) <= 0
+
+  if (isFull) {
     setSelectedTimeSlotHoursId(hoursId)
     setSelectedTimeSlotId('')
     setSelectedSlotText('')
-    setErrorMsg('')
+    setErrorMsg(fullHourMessage)
+    return
   }
 
+  setSelectedTimeSlotHoursId(hoursId)
+  setSelectedTimeSlotId('')
+  setSelectedSlotText('')
+  setErrorMsg('')
+}
   const handleSlotSelect = (slotId: string, slotText: string) => {
     const slotIdNum = Number(slotId)
     // Check if clicked slot is the current booked slot
@@ -545,7 +633,10 @@ export const EditAppointmentPanel: React.FC<EditAppointmentPanelProps> = ({
       setErrorMsg(`You already have an active appointment scheduled on ${selectedDDMMYYYY}${apptRef}. Please choose another date.`)
       return
     }
-
+    if (isSelectedHourFull) {
+      setErrorMsg(fullHourMessage);
+      return;
+    }
     if (!selectedTimeSlotId) {
       setErrorMsg('Please select an available time slot.')
       return
@@ -699,8 +790,8 @@ export const EditAppointmentPanel: React.FC<EditAppointmentPanelProps> = ({
 
   if (!isOpen || !appointment) return null
 
-  const patientName = currentPatient?.name || currentPatient?.PatientName || appointment.PatientName || 'Patient'
-  const deptName = appointment.department || appointment.DeptName || appointment.Department || 'Gynecology'
+  const patientName = currentPatient?.name || currentPatient?.PatientName || appointment.PatientName || ''
+  const deptName = appointment.department || appointment.DeptName || appointment.Department || ''
 
   const selectedDDMMYYYY = formatToDDMMYYYY(selectedDateStr)
   const currentApptDDMMYYYY = formatToDDMMYYYY(currentApptDateStr || originalDateDDMMYYYY)
@@ -725,6 +816,7 @@ export const EditAppointmentPanel: React.FC<EditAppointmentPanelProps> = ({
     !selectedTimeSlotId ||
     isUpdating ||
     isLoadingTimeSlots ||
+    isSelectedHourFull ||
     isSelectedSlotCurrentBooked ||
     isSelectedDateConflicting
 
@@ -857,6 +949,11 @@ export const EditAppointmentPanel: React.FC<EditAppointmentPanelProps> = ({
               onChange={handleHourRangeChange}
               disabled={isLoadingHours}
             />
+            {isSelectedHourFull && (
+              <p className="text-xs text-rose-600 mt-1 font-medium">
+                {fullHourMessage}
+              </p>
+            )}
             {isLoadingHours && (
               <span className="absolute right-8 top-2.5 text-blue-600">
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -901,7 +998,7 @@ export const EditAppointmentPanel: React.FC<EditAppointmentPanelProps> = ({
                         !selectedDDMMYYYY ||
                         currentApptDDMMYYYY === selectedDDMMYYYY
                       )
-
+                      //  const isHourFull = isSelectedHourFull
                       const isCurrentBookedSlot = Boolean(
                         isSameDateAsCurrentAppt && (
                           (currentSlotId > 0 ? slotIdNum === currentSlotId : (originalSlotId > 0 && slotIdNum === originalSlotId)) ||
@@ -913,20 +1010,50 @@ export const EditAppointmentPanel: React.FC<EditAppointmentPanelProps> = ({
                       const isSelected = !isCurrentBookedSlot && (selectedTimeSlotId === slotId || selectedSlotText === slotLabel)
 
                       // Only the currently booked slot should show "Already Booked!" and be disabled
+                      // if (isCurrentBookedSlot) {
+                      //   // All other slots should also be disabled when the selected hour is full
+                      // return (
+                      //   <button
+                      //       key={slotId}
+                      //       type="button"
+                      //       disabled={isHourFull}
+                      //       onClick={() => handleSlotSelect(slotId, slotLabel)}
+                      //       className={`
+                      //         px-2.5 py-2.5 text-center text-xs font-semibold rounded-md border-2
+                      //         transition-all duration-200
+                      //         ${
+                      //           isHourFull
+                      //             ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 border-slate-200 cursor-not-allowed opacity-70'
+                      //             : isSelected
+                      //               ? 'bg-blue-600 text-white border-blue-600 shadow-sm scale-[1.02]'
+                      //               : 'bg-white dark:bg-slate-800 text-slate-700 border-slate-200 hover:border-blue-400 hover:bg-blue-50 cursor-pointer'
+                      //         }
+                      //       `}
+                      //       title={isHourFull ? 'This hour is fully booked' : ''}
+                      //     >
+                      //       {slotLabel}
+                      //     </button>
+                      // );
+                      // }
                       if (isCurrentBookedSlot) {
                         return (
                           <button
-                            key={slotId || `booked-${slotLabel}`}
+                            key={slotId}
                             type="button"
                             disabled={true}
-                            className="px-2.5 py-2.5 text-center text-xs font-semibold rounded-md border-2 bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-800 cursor-not-allowed select-none opacity-80 flex items-center justify-center"
-                            title="Already Booked!"
+                            className="
+                              px-2.5 py-2.5 text-center text-xs font-semibold rounded-md border-2
+                              bg-slate-200 dark:bg-slate-700
+                              text-slate-400 dark:text-slate-500
+                              border-slate-300 dark:border-slate-600
+                              cursor-not-allowed opacity-60
+                            "
+                            title="Already Booked - Current Appointment"
                           >
-                            Already Booked!
+                            {slotLabel}
                           </button>
-                        )
+                        );
                       }
-
                       // All other time slots display normally and remain selectable
                       return (
                         <button

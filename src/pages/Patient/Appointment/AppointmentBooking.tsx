@@ -167,29 +167,54 @@ export const AppointmentBooking: React.FC<AppointmentBookingProps> = ({
   const setSelectedTimeSlotId = setParentSlotId || setInternalTimeSlotId
 
   // API Data: Departments
-  const { data: departmentsList = [], isLoading: isLoadingDepartments } = useDepartmentsQuery()
+  // const { data: departmentsList = [], isLoading: isLoadingDepartments } = useDepartmentsQuery()
+// API Data: Departments
+const {data: departmentsList = [], isLoading: isLoadingDepartments,} = useDepartmentsQuery();
+
+const getDepartmentId = (d: any) =>
+  String(
+    d.DEPARTMENT_ID ??
+    d.DepartmentID ??
+    d.DeptID ??
+    d.id ??
+    ''
+  );
+
+const getDepartmentName = (d: any) => String( d.DEPARTMENT_NAME ?? d.DepartmentName ?? d.DeptName ??  d.name ?? '');
+
+// Auto-select Department ID 18, otherwise first available department
+const targetDept = departmentsList.find((d: any) => Number(getDepartmentId(d)) === 18) ?? departmentsList[0] ??null;
+
+const defaultDeptId = targetDept ? getDepartmentId(targetDept) : '';
+const defaultDeptName = targetDept ? getDepartmentName(targetDept) : '';
+
+const effectiveDeptId = selectedDepartmentId || defaultDeptId;
 
   // Auto-select department ID 18 (or first available)
-  const dept18 = departmentsList.find((d) => Number(d.DepartmentID || d.DeptID || (d as any).id) === 18)
-  const targetDept = dept18 || (departmentsList.length > 0 ? departmentsList[0] : null)
-  const defaultDeptId = targetDept
-    ? String(targetDept.DepartmentID || targetDept.DeptID || (targetDept as any).id || '18')
-    : '18'
-  const defaultDeptName = targetDept
-    ? (targetDept.DepartmentName || targetDept.DeptName || (targetDept as any).name || 'Gynecology')
-    : 'Gynecology'
+  // const dept18 = departmentsList.find((d) => Number(d.DepartmentID || d.DeptID ))
+  // debugger;
+  // console.log('departmentsList:', departmentsList)
+  // const targetDept = dept18 || (departmentsList.length > 0 ? departmentsList[0] : null)
+  // const defaultDeptId = targetDept
+  //   ? String(targetDept.DepartmentID || targetDept.DeptID || (targetDept as any).id || '')
+  //   : ''
+  // const defaultDeptName = targetDept
+  //   ? (targetDept.DepartmentName || targetDept.DeptName || (targetDept as any).name || '')
+  //   : ''
 
-  const effectiveDeptId = selectedDepartmentId || defaultDeptId || '18'
-
+  // const effectiveDeptId = selectedDepartmentId || defaultDeptId
+  
   useEffect(() => {
     if (departmentsList.length > 0) {
-      if (!selectedDepartmentId) {
-        setSelectedDepartmentId(defaultDeptId)
+      const isSelectedDeptValid = departmentsList.some(
+        (d: any) => getDepartmentId(d) === String(selectedDepartmentId)
+      );
+
+      if (!selectedDepartmentId || !isSelectedDeptValid) {
+        setSelectedDepartmentId(defaultDeptId);
       }
-    } else if (!selectedDepartmentId) {
-      setSelectedDepartmentId('18')
     }
-  }, [departmentsList, selectedDepartmentId, setSelectedDepartmentId, defaultDeptId])
+  }, [departmentsList,selectedDepartmentId,setSelectedDepartmentId,defaultDeptId,]);
 
   // API Data: Call GET /api/appointmentdays?PatientID={PatientID}&DepartmentID={DepartmentID}
   const {
@@ -275,6 +300,15 @@ export const AppointmentBooking: React.FC<AppointmentBookingProps> = ({
     }
   }, [bookDate])
 
+  // Reset appointment date whenever a new booking screen is mounted
+    useEffect(() => {
+      setBookDate('');
+      setDateValue(undefined);
+      setSelectedSlot('');
+      setSelectedTimeSlotId('');
+      setSelectedTimeSlotHoursId('');
+      setLocalErrors({});
+    }, []);
   // Auto-validate dateValue whenever enabledDayIndices updates
   useEffect(() => {
     if (dateValue && enabledDayIndices.size > 0 && !enabledDayIndices.has(dateValue.getDay())) {
@@ -349,20 +383,55 @@ export const AppointmentBooking: React.FC<AppointmentBookingProps> = ({
   }, [bookedSlotIdsForSelectedDate, selectedTimeSlotId, setSelectedSlot, setSelectedTimeSlotId])
 
   // API Data: Time Slot Hours from GET /api/timeslothours
-  const { data: timeSlotHoursList = [], isLoading: isLoadingTimeSlotHours } = useTimeSlotHoursQuery()
+  // const { data: timeSlotHoursList = [], isLoading: isLoadingTimeSlotHours } = useTimeSlotHoursQuery()
 
-
-  // Options for Time Slot Hours Dropdown
+  const apiBookingDate = bookDate ? bookDate.split('T')[0].split(' ')[0]: '';
+  const {
+      data: timeSlotHoursList = [],
+      isLoading: isLoadingTimeSlotHours,
+      refetch: refetchTimeSlotHours,} = useTimeSlotHoursQuery(apiBookingDate, {enabled: !!apiBookingDate,})
+  
+      // Options for Time Slot Hours Dropdown
+//  const hourRangeOptions = useMemo(() => {
+//     return timeSlotHoursList.map((item) => ({
+//       value: String(item.TimeSlotHoursID),
+//       label: String(item.TimeSlotHours),
+//     }));
+//   }, [timeSlotHoursList]);
   const hourRangeOptions = useMemo(() => {
-    return timeSlotHoursList.map((item) => {
-      const id = String(item.TimeSlotHoursID || item.timeSlotHoursID || item.id || '')
-      const label = String(item.TimeSlotHours || item.timeSlotHours || item.SlotHours || item.slotHours || item.name || id)
-      return {
-        value: id,
-        label: label,
-      }
-    })
-  }, [timeSlotHoursList])
+      return timeSlotHoursList
+        .filter((item) => {
+          const id = item.TimeSlotHoursID ?? item.timeSlotHoursID;
+          const label = item.TimeSlotHours ?? item.timeSlotHours;
+
+          // API-ல் ID மற்றும் time label இரண்டும் இருந்தால் மட்டுமே காட்டவும்
+          return id !== undefined && id !== null && label;
+        })
+        .map((item) => {
+          const id = String(item.TimeSlotHoursID ?? item.timeSlotHoursID);
+          const label = String(item.TimeSlotHours ?? item.timeSlotHours);
+          const availableCount = Number(item.AvailableCount ?? 0);
+          const isFull = availableCount <= 0;
+          return {
+            value: id,
+            label: isFull
+            ? `${label} · Full`
+            : `${label} · ${availableCount} left`,
+             disabled: isFull,
+            // disabled: Number(item.AvailableCount ?? 0) <= 0,
+          };
+        });
+    }, [timeSlotHoursList]);
+  // const hourRangeOptions = useMemo(() => {
+  //   return timeSlotHoursList.map((item) => {
+  //     const id = String(item.TimeSlotHoursID || item.timeSlotHoursID || item.id || '')
+  //     const label = String(item.TimeSlotHours || item.timeSlotHours || item.SlotHours || item.slotHours || item.name || id)
+  //     return {
+  //       value: id,
+  //       label: label,
+  //     }
+  //   })
+  // }, [timeSlotHoursList])
 
   // Find the display label for the selected Time Slot Hours
   const selectedHourItem = useMemo(() => {
@@ -374,7 +443,7 @@ export const AppointmentBooking: React.FC<AppointmentBookingProps> = ({
   const selectedHourRangeLabel = selectedHourItem
     ? String(selectedHourItem.TimeSlotHours || selectedHourItem.timeSlotHours || selectedHourItem.SlotHours || selectedHourItem.slotHours || selectedHourItem.name || '')
     : ''
-
+    const isSelectedHourFull = !!selectedHourItem && Number(selectedHourItem.AvailableCount ?? 0) <= 0;
   // API Data: Available Time Slots from GET /api/timeslot?timeSlotHoursID={id}
   const numericHoursId = selectedTimeSlotHoursId ? Number(selectedTimeSlotHoursId) : undefined
   const {
@@ -386,36 +455,92 @@ export const AppointmentBooking: React.FC<AppointmentBookingProps> = ({
   )
 
   const handleDateSelect = (date: Date | undefined) => {
-    setSelectedSlot('')
-    setSelectedTimeSlotId('')
-    if (date) {
-      if (!isAppointmentDayAvailable(date)) {
-        setLocalErrors((prev) => ({ ...prev, date: 'Appointments are not available on this day' }))
-        return
+      setSelectedTimeSlotHoursId('');
+      setSelectedSlot('');
+      setSelectedTimeSlotId('');
+
+      setLocalErrors((prev) => ({
+        ...prev,
+        date: '',
+        slot: '',
+      }));
+
+      if (date) {
+        if (!isAppointmentDayAvailable(date)) {
+          setLocalErrors((prev) => ({
+            ...prev,
+            date: 'Appointments are not available on this day',
+          }));
+          setBookDate('');
+          setDateValue(undefined);
+          return;
+        }
+
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+
+        const selectedBookingDate = `${year}-${month}-${day}`;
+        const isSameDateSelected = apiBookingDate === selectedBookingDate;
+        setBookDate(selectedBookingDate);
+        setDateValue(date);
+        if (isSameDateSelected) {
+          refetchTimeSlotHours();
+        }
+      } else {
+        setBookDate('');
+        setDateValue(undefined);
+
+        setLocalErrors((prev) => ({
+          ...prev,
+          date: 'Please select a date',
+        }));
       }
-      const year = date.getFullYear()
-      const month = String(date.getMonth() + 1).padStart(2, '0')
-      const day = String(date.getDate()).padStart(2, '0')
-      setBookDate(`${year}-${month}-${day}`)
-      setDateValue(date)
-      setLocalErrors((prev) => ({ ...prev, date: '' }))
-    } else {
-      setBookDate('')
-      setDateValue(undefined)
-      setLocalErrors((prev) => ({ ...prev, date: 'Please select a date' }))
-    }
-  }
+    };
 
   // Handle changing Time Slot Hours dropdown
   const handleHourRangeChange = (hoursId: string) => {
-    setSelectedTimeSlotHoursId(hoursId)
-    setSelectedSlot('')
-    setSelectedTimeSlotId('')
-    setLocalErrors((prev) => ({ ...prev, slot: '' }))
+  // Previous hour's selected slot clear
+  setSelectedSlot('');
+  setSelectedTimeSlotId('');
+
+  const selectedHour = timeSlotHoursList.find(
+    (item) =>
+      String(item.TimeSlotHoursID ?? item.timeSlotHoursID) ===
+      String(hoursId)
+  );
+
+  if (!selectedHour) {
+    setSelectedTimeSlotHoursId('');
+    setLocalErrors((prev) => ({ ...prev, slot: '' }));
+    return;
   }
+
+  // Keep selected hour ID so full-hour warning can be displayed
+  setSelectedTimeSlotHoursId(hoursId);
+
+  const availableCount = Number(selectedHour.AvailableCount ?? 0);
+
+  if (availableCount <= 0) {
+    setLocalErrors((prev) => ({
+      ...prev,
+      slot: 'This hour is fully booked. Please choose another hour or date.',
+    }));
+    return;
+  }
+
+  setLocalErrors((prev) => ({ ...prev, slot: '' }));
+};
+  // const handleHourRangeChange = (hoursId: string) => {
+  //   setSelectedTimeSlotHoursId(hoursId)
+  //   setSelectedSlot('')
+  //   setSelectedTimeSlotId('')
+  //   setLocalErrors((prev) => ({ ...prev, slot: '' }))
+  // }
 
   // Handle selecting a specific available time slot (prevent selecting booked slots)
   const handleTimeSlotSelect = (slotId: string, slotText: string) => {
+    if (isSelectedHourFull) { return;}
     if (bookedSlotIdsForSelectedDate.has(Number(slotId))) {
       return
     }
@@ -445,7 +570,13 @@ export const AppointmentBooking: React.FC<AppointmentBookingProps> = ({
       }))
       return
     }
-
+    if (isSelectedHourFull) {
+    setLocalErrors((prev) => ({
+        ...prev,
+        slot: 'This hour is fully booked. Please choose another hour or date.',
+    }));
+    return;
+}
     if (!selectedTimeSlotId && !selectedSlot) {
       errors.slot = 'Please select an available time slot'
     } else if (selectedTimeSlotId && bookedSlotIdsForSelectedDate.has(Number(selectedTimeSlotId))) {
@@ -458,15 +589,24 @@ export const AppointmentBooking: React.FC<AppointmentBookingProps> = ({
     }
 
     setLocalErrors({})
-    const currentDept = departmentsList.find((d) => String(d.DepartmentID || d.DeptID || (d as any).id) === String(effectiveDeptId))
-    const currentDeptName = currentDept ? (currentDept.DepartmentName || currentDept.DeptName || (currentDept as any).name || defaultDeptName) : defaultDeptName
+    // const currentDept = departmentsList.find((d) => String(d.DepartmentID || d.DeptID || (d as any).id) === String(effectiveDeptId))
+    // const currentDeptName = currentDept ? (currentDept.DepartmentName || currentDept.DeptName || (currentDept as any).name || defaultDeptName) : defaultDeptName
+
+    // onConfirm({
+    //   deptID: effectiveDeptId,
+    //   doctorID: '0',
+    //   timeSlotID: selectedTimeSlotId || '',
+    //   deptName: currentDeptName,
+    // })
+    const currentDept = departmentsList.find((d: any) => getDepartmentId(d) === String(effectiveDeptId));
+    const currentDeptName = currentDept ? getDepartmentName(currentDept) : defaultDeptName;
 
     onConfirm({
       deptID: effectiveDeptId,
       doctorID: '0',
-      timeSlotID: selectedTimeSlotId || '1',
+      timeSlotID: selectedTimeSlotId || '',
       deptName: currentDeptName,
-    })
+    });
   }
 
   return (
@@ -517,13 +657,12 @@ export const AppointmentBooking: React.FC<AppointmentBookingProps> = ({
                   <DropdownSkeleton />
                 ) : departmentsList.length > 1 ? (
                   <SelectField
-                    options={departmentsList.map((d) => {
-                      const id = String(d.DepartmentID || d.DeptID || (d as any).id || '')
-                      const name = d.DepartmentName || d.DeptName || (d as any).name || `Department ${id}`
-                      return { value: id, label: name }
-                    })}
+                    options={departmentsList.map((d: any) => ({
+                      value: getDepartmentId(d),
+                      label: getDepartmentName(d),
+                    }))}
                     placeholder="Select Department"
-                    value={selectedDepartmentId || defaultDeptId}
+                    value={effectiveDeptId}
                     onChange={(val) => {
                       setSelectedDepartmentId(val)
                       setBookDate('')
@@ -583,9 +722,15 @@ export const AppointmentBooking: React.FC<AppointmentBookingProps> = ({
                   </span>
                 )}
               </div>
-              {(bookErrors.slot || localErrors.slot) && (
-                <p className="text-xs text-rose-600 mt-1">{bookErrors.slot || localErrors.slot}</p>
-              )}
+              {isSelectedHourFull ? (
+                <p className="text-xs text-rose-600 mt-1 font-medium">
+                  This hour is fully booked. Please choose another hour or date.
+                </p>
+              ) : (bookErrors.slot || localErrors.slot) ? (
+                <p className="text-xs text-rose-600 mt-1">
+                  {bookErrors.slot || localErrors.slot}
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -623,7 +768,8 @@ export const AppointmentBooking: React.FC<AppointmentBookingProps> = ({
                       const slotIdNum = Number(slot.TimeSlotID || (slot as any).timeSlotID || (slot as any).id || 0)
                       const slotId = String(slotIdNum || slot.TimeSlotID || (slot as any).timeSlotID || '')
                       const slotLabel = String(slot.Timeslot || slot.TimeSlot || (slot as any).Slot || (slot as any).slot || '')
-                      const isBooked = slotIdNum > 0 && bookedSlotIdsForSelectedDate.has(slotIdNum)
+                      // const isBooked = slotIdNum > 0 && bookedSlotIdsForSelectedDate.has(slotIdNum)
+                      const isBooked = isSelectedHourFull || ( slotIdNum > 0 && bookedSlotIdsForSelectedDate.has(slotIdNum));
                       const isSelected = !isBooked && (selectedTimeSlotId === slotId || selectedSlot === slotLabel)
 
                       if (isBooked) {
@@ -631,11 +777,22 @@ export const AppointmentBooking: React.FC<AppointmentBookingProps> = ({
                           <button
                             key={slotId || `booked-${slotLabel}`}
                             type="button"
-                            disabled={true}
+                            // disabled={true}
+                            disabled={
+                                !selectedTimeSlotId ||
+                                !selectedSlot ||
+                                !bookDate ||
+                                isConfirming ||
+                                isLoadingTimeSlots ||
+                                isSelectedHourFull ||
+                                hasAppointmentOnSelectedDate ||
+                                bookedSlotIdsForSelectedDate.has(Number(selectedTimeSlotId))
+                              }
                             className="px-3 py-2.5 text-center text-xs font-semibold rounded-lg border-2 bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-800 cursor-not-allowed select-none opacity-80 flex items-center justify-center"
                             title="This time slot is already booked"
                           >
-                            Already Booked !
+                            {/* Already Booked ! */}
+                            {isSelectedHourFull ? slotLabel : 'Already Booked !'}
                           </button>
                         )
                       }
@@ -675,8 +832,10 @@ export const AppointmentBooking: React.FC<AppointmentBookingProps> = ({
                       Already Booked !
                     </span>
                   </div>
+
                 </>
               ) : (
+                
                 <div className="text-xs text-slate-500 py-4 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-lg">
                   No available time slots found for this hour range.
                 </div>

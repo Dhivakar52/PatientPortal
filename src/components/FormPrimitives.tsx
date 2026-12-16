@@ -73,7 +73,7 @@ export function TextField({
   );
 }
 
-export type SelectOption = string | { value: string | number; label: string };
+export type SelectOption = string | { value: string | number; label: string ;disabled?: boolean;};
 
 // ✅ Controlled SelectField - uses floating Portal select with downward orientation
 export function SelectField({
@@ -121,7 +121,7 @@ export function SelectField({
           const optValue = typeof opt === "object" ? String(opt.value) : opt;
           const optLabel = typeof opt === "object" ? opt.label : opt;
           return (
-            <SelectItem key={optValue} value={optValue}>
+            <SelectItem key={optValue} value={optValue} disabled={typeof opt === "object" ? opt.disabled : false}>
               {optLabel}
             </SelectItem>
           );
