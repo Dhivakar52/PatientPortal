@@ -10,7 +10,7 @@ import {
   getAppointmentDays,
   type Department,
   type Doctor,
-  type TimeSlotHour,
+  // type TimeSlotHour,
   type TimeSlot,
   type GetTimeSlotsParams,
   type StateOption,
@@ -61,16 +61,26 @@ export function useDoctorsQuery(deptId?: number, docId?: number, options?: { ena
   })
 }
 
-export function useTimeSlotHoursQuery(timeSlotHoursId?: number | string, options?: { enabled?: boolean }) {
-  return useQuery<TimeSlotHour[]>({
-    queryKey: masterDataQueryKeys.timeSlotHours(timeSlotHoursId),
-    queryFn: async () => {
-      return getTimeSlotHours(timeSlotHoursId)
-    },
-    enabled: options?.enabled !== false,
-    staleTime: 1000 * 60 * 30, // 30 minutes
-  })
-}
+export const useTimeSlotHoursQuery = (bookingDate?: string, options?: { enabled?: boolean }) => {
+  return useQuery({
+    queryKey: ['timeSlotHours', bookingDate],
+    queryFn: () => getTimeSlotHours(bookingDate!),
+    enabled: !!bookingDate && (options?.enabled ?? true),
+
+    staleTime: 0,
+    refetchOnMount: 'always',
+  });
+};
+// export function useTimeSlotHoursQuery(timeSlotHoursId?: number | string, options?: { enabled?: boolean }) {
+//   return useQuery<TimeSlotHour[]>({
+//     queryKey: masterDataQueryKeys.timeSlotHours(timeSlotHoursId),
+//     queryFn: async () => {
+//       return getTimeSlotHours(timeSlotHoursId)
+//     },
+//     enabled: options?.enabled !== false,
+//     staleTime: 1000 * 60 * 30, // 30 minutes
+//   })
+// }
 
 export function useTimeSlotsQuery(params?: GetTimeSlotsParams | number, options?: { enabled?: boolean }) {
   return useQuery<TimeSlot[]>({

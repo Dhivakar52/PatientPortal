@@ -115,6 +115,8 @@ export interface TimeSlotHour {
     slotHours?: string;
     id?: number | string;
     name?: string;
+    BookedCount?: number;
+    AvailableCount?: number;
 }
 
 export interface TimeSlot {
@@ -228,7 +230,7 @@ export const saveAppointment = async (data: SaveAppointmentRequest) => {
     try {
         const payload: SaveAppointmentRequest = {
             ...data,
-            deptID: Number(data.deptID) || 18,
+            deptID: Number(data.deptID) ,
             doctorID: Number(data.doctorID) || 0,
             unitID: Number(data.unitID) || 0,
             appointBookedTypeID: Number(data.appointBookedTypeID) || 0,
@@ -479,7 +481,37 @@ export const getDashboard = async (params?: DashboardParams): Promise<DashboardR
  * Get time slot hours ranges
  * Calls GET /api/timeslothours
  */
-export const getTimeSlotHours = async (timeSlotHoursId?: number | string): Promise<TimeSlotHour[]> => {
+
+/**
+ * Get time slot hours based on selected appointment date
+ * Calls GET /api/timeslothours/{bookingDate}
+ * bookingDate format: DD-MM-YYYY
+ */
+export const getTimeSlotHours = async (
+    bookingDate: string,
+    timeSlotHoursId?: number | string
+): Promise<TimeSlotHour[]> => {
+    try {
+        const response = await axiosInstance.get<TimeSlotHour[]>(
+            `/api/timeslothours/${encodeURIComponent(bookingDate)}`,
+            {
+                params: {
+                    ...(timeSlotHoursId !== undefined &&
+                        timeSlotHoursId !== '' && {
+                            timeSlotHoursID: Number(timeSlotHoursId),
+                        }),
+                },
+            }
+        );
+
+        return Array.isArray(response.data) ? response.data : [];
+    } catch (error) {
+        console.error('Get TimeSlotHours Error:', error);
+        throw error;
+    }
+};
+
+export const getTimeSlotHours1 = async (timeSlotHoursId?: number | string): Promise<TimeSlotHour[]> => {
     try {
         const response = await axiosInstance.get<TimeSlotHour[]>('/api/timeslothours', {
             params: {
@@ -933,7 +965,6 @@ export const getDepartments = async (params?: { pageNo?: number; recordCount?: n
                 ...(params?.searchText !== undefined && { searchText: params.searchText }),
             },
         });
-     
         return response.data;
     } catch (error) {
         console.error('Get Departments Error:', error);
@@ -1053,6 +1084,3 @@ export const getAppointmentDays = async (
         };
     }
 };
-
-
-
